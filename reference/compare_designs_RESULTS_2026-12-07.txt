@@ -1,0 +1,125 @@
+PART 1: the 70 line cases
+  baseline  65/70 pass · total 80.6 ms · slowest dense_atoms_timed 38.6 ms
+      FAIL decider_fifth_cousin (0.0 ms)  got: '2001:db8:abcd:12::1.a'
+      FAIL decider_v6_letter_then_v4 (0.0 ms)  got: '2001:db8:abcd:12::1.a.203.0.113.0'
+      FAIL decider_KNOWN_LIMIT_five_groups (0.0 ms)  got: '::ffff:203.0.113.9.5'
+      FAIL decider_v6_dot_digit (0.0 ms)  got: '2001:db8:abcd:12::1.5'
+      FAIL decider_v6_dotted_date (0.1 ms)  got: '2001:db8:abcd:12::1.2026.12.07'
+  scanner   61/70 pass · total 3610.9 ms · slowest dense_atoms_timed 1596.3 ms
+      FAIL many_leading_dots_and_colon_peel (11.1 ms)  got: '2026/12/06 08:26:05.123\t\x1b[34mINFO\x1b[0m\thttp.log.access\thandled request\t{"level":"info","logger":"http.log.access","request":{"remote_ip":"203.0.113.0","remote_po'
+      FAIL v6_double_colon_then_punctuation (12.7 ms)  got: '2026/12/06 08:26:05.123\t\x1b[34mINFO\x1b[0m\thttp.log.access\thandled request\t{"level":"info","logger":"http.log.access","request":{"remote_ip":"203.0.113.0","remote_po'
+      FAIL five_thousand_colons_timed (524.5 ms)  got: '2026/12/06 08:26:05.123\tx ::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::'
+      FAIL dense_atoms_timed (1596.3 ms)  got: '1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a1.1.1.0a'
+      FAIL dots_then_dense_atoms_timed (1011.2 ms)  got: '................................................................................................................................................................'
+      FAIL decider_triple_colon_tail (1.2 ms)  got: 'client 2001:db8:abcd:12::: blocked'
+      FAIL decider_KNOWN_LIMIT_five_groups (0.5 ms)  got: '::ffff:203.0.113.9.5'
+      FAIL decider_v6_dot_digit (0.7 ms)  got: '2001:db8:abcd:12::1.5'
+      FAIL decider_v6_dotted_date (1.3 ms)  got: '2001:db8:abcd:12::1.2026.12.07'
+  lumen3pp  70/70 pass · total 134.6 ms · slowest dense_atoms_timed 55.0 ms
+
+PART 2: deciding inputs  (LEAK = a host part survived · CHANGED = must be untouched · ok)
+
+  'host.203.0.113.9'   (all agree)
+     baseline  ok       'host.203.0.113.0'
+     scanner   ok       'host.203.0.113.0'
+     lumen3pp  ok       'host.203.0.113.0'
+
+  'a.203.0.113.9.b'   (all agree)
+     baseline  ok       'a.203.0.113.0.b'
+     scanner   ok       'a.203.0.113.0.b'
+     lumen3pp  ok       'a.203.0.113.0.b'
+
+  '2001:db8:abcd:12::1.a'
+     baseline  LEAK     '2001:db8:abcd:12::1.a'
+     scanner   ok       '2001:db8:abcd::.a'
+     lumen3pp  ok       '2001:db8:abcd::.a'
+
+  'a.::ffff:203.0.113.9.b'   (all agree)
+     baseline  ok       'a.::ffff:203.0.113.0.b'
+     scanner   ok       'a.::ffff:203.0.113.0.b'
+     lumen3pp  ok       'a.::ffff:203.0.113.0.b'
+
+  'client 2001:db8:abcd:12::: blocked'
+     baseline  ok       'client 2001:db8:abcd::: blocked'
+     scanner   LEAK     'client 2001:db8:abcd:12::: blocked'
+     lumen3pp  ok       'client 2001:db8:abcd::: blocked'
+
+  'cert 3a:7f:c2:19:e4:5b:08:d1:6c:af:92:4e:b7:01:fd:28:c3:5a:e9:70'   (all agree)
+     baseline  ok       'cert 3a:7f:c2:19:e4:5b:08:d1:6c:af:92:4e:b7:01:fd:28:c3:5a:e9:70'
+     scanner   ok       'cert 3a:7f:c2:19:e4:5b:08:d1:6c:af:92:4e:b7:01:fd:28:c3:5a:e9:70'
+     lumen3pp  ok       'cert 3a:7f:c2:19:e4:5b:08:d1:6c:af:92:4e:b7:01:fd:28:c3:5a:e9:70'
+
+  'mac 3c:22:fb:12:34:56'   (all agree)
+     baseline  ok       'mac 3c:22:fb:12:34:56'
+     scanner   ok       'mac 3c:22:fb:12:34:56'
+     lumen3pp  ok       'mac 3c:22:fb:12:34:56'
+
+  'at 21:14:07.123'   (all agree)
+     baseline  ok       'at 21:14:07.123'
+     scanner   ok       'at 21:14:07.123'
+     lumen3pp  ok       'at 21:14:07.123'
+
+  'SomeApp/1.2.3.4'   (all agree)
+     baseline  ok       'SomeApp/1.2.3.0'
+     scanner   ok       'SomeApp/1.2.3.0'
+     lumen3pp  ok       'SomeApp/1.2.3.0'
+
+  '::ffff:203.0.113.9:8080'   (all agree)
+     baseline  ok       '::ffff:203.0.113.0:8080'
+     scanner   ok       '::ffff:203.0.113.0:8080'
+     lumen3pp  ok       '::ffff:203.0.113.0:8080'
+
+  '::ffff:203.0.113.9b'   (all agree)
+     baseline  ok       '::ffff:203.0.113.0b'
+     scanner   ok       '::ffff:203.0.113.0b'
+     lumen3pp  ok       '::ffff:203.0.113.0b'
+
+  '64:ff9b::203.0.113.9:8080'   (all agree)
+     baseline  ok       '64:ff9b::203.0.113.0:8080'
+     scanner   ok       '64:ff9b::203.0.113.0:8080'
+     lumen3pp  ok       '64:ff9b::203.0.113.0:8080'
+
+  '2001:db8:abcd:12::1.a.203.0.113.9'
+     baseline  LEAK     '2001:db8:abcd:12::1.a.203.0.113.0'
+     scanner   ok       '2001:db8:abcd::.a.203.0.113.0'
+     lumen3pp  ok       '2001:db8:abcd::.a.203.0.113.0'
+
+  '::ffff:203.0.113.9.5'
+     baseline  LEAK     '::ffff:203.0.113.9.5'
+     scanner   LEAK     '::ffff:203.0.113.9.5'
+     lumen3pp  LEAK     '::.0.113.9.5'
+
+  '2001:db8:abcd:12::1.5'
+     baseline  LEAK     '2001:db8:abcd:12::1.5'
+     scanner   LEAK     '2001:db8:abcd:12::1.5'
+     lumen3pp  ok       '2001:db8:abcd::.5'
+
+  '1.2001:db8:abcd:12::1'   (all agree)
+     baseline  ok       '1.2001:db8:abcd::'
+     scanner   ok       '1.2001:db8:abcd::'
+     lumen3pp  ok       '1.2001:db8:abcd::'
+
+  'v1.2.3.2001:db8:abcd:12::1'   (all agree)
+     baseline  ok       'v1.2.3.2001:db8:abcd::'
+     scanner   ok       'v1.2.3.2001:db8:abcd::'
+     lumen3pp  ok       'v1.2.3.2001:db8:abcd::'
+
+  '2001:db8:abcd:12::1.2026.12.07'
+     baseline  LEAK     '2001:db8:abcd:12::1.2026.12.07'
+     scanner   LEAK     '2001:db8:abcd:12::1.2026.12.07'
+     lumen3pp  ok       '2001:db8:abcd::.2026.12.07'
+
+  '203.0.113.9b'   (all agree)
+     baseline  ok       '203.0.113.0b'
+     scanner   ok       '203.0.113.0b'
+     lumen3pp  ok       '203.0.113.0b'
+
+  '2001:db8:abcd:12::.::'   (all agree)
+     baseline  ok       '2001:db8:abcd::.::'
+     scanner   ok       '2001:db8:abcd::.::'
+     lumen3pp  ok       '2001:db8:abcd::.::'
+
+TOTALS on deciders (leaks, changed-when-it-must-not):
+  baseline  leaks 5 · changed 0
+  scanner   leaks 4 · changed 0
+  lumen3pp  leaks 1 · changed 0
