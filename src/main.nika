@@ -1,0 +1,759 @@
+// 🧹 nikaia-log-scrubber: shortens every visitor address in a web server access log,
+// and changes nothing else.
+//
+//     cat access.log | nikaia run > access.scrubbed.log
+//
+// The rules live in tests/RULES.md, and every rule here has a test in
+// tests/scrubber_tests.json. This file mirrors reference/reference_scrubber.py
+// function by function, with the same names, so the two can be read side by side.
+//
+// The one principle (Lumen): only what a real address parser accepts gets masked,
+// never anything that merely LOOKS like an address. That is why the time in a
+// timestamp, a MAC address and a certificate fingerprint come through untouched.
+//
+// Nikaia has no IP address type in its standard library, so the parser is ours,
+// written to accept exactly what Python's `ipaddress` accepts (the reference's parser).
+
+use std::io
+
+// Lines longer than this are not scrubbed: they are replaced by a marker.
+comptime LIMIT: i64 = 65536
+
+// ------------------------------------------------------------------ bytes
+
+// The token characters: hex digits, colon, dot. Anything else splits a line into tokens.
+fn is_tok(c: scalar) -> bool {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == ':' || c == '.'
+}
+
+fn is_digit(b: u8) -> bool {
+    return b >= 48 && b <= 57
+}
+
+fn is_hex(b: u8) -> bool {
+    return is_digit(b) || (b >= 97 && b <= 102) || (b >= 65 && b <= 70)
+}
+
+fn is_upper_hex(b: u8) -> bool {
+    return b >= 65 && b <= 70
+}
+
+comptime DOT: u8 = 46
+comptime COLON: u8 = 58
+
+// t[a..<b], as a new list
+fn sub(t: Vec[u8], a: i64, b: i64) -> Vec[u8] {
+    let mut out: Vec[u8] = []
+    let mut i = a
+    while i < b {
+        out.push(t[i])
+        i += 1
+    }
+    return out
+}
+
+// add `more` to the end of `out`, in place
+fn extend(mut out: Vec[u8], more: Vec[u8]) {
+    for b in more {
+        out.push(b)
+    }
+}
+
+fn text_bytes(s: String) -> Vec[u8] {
+    let mut out: Vec[u8] = []
+    for b in s.bytes {
+        out.push(b)
+    }
+    return out
+}
+
+fn decimal(n: i64) -> Vec[u8] {
+    return text_bytes(f"{n}")
+}
+
+// lower or upper case hex, no padding: what Python's format(n, "x") / "X" writes
+fn hex(n: i64, upper: bool) -> Vec[u8] {
+    if n == 0 {
+        return [48]
+    }
+    let mut digits: Vec[u8] = []
+    let mut v = n
+    while v > 0 {
+        let d = v % 16
+        if d < 10 {
+            digits.push((48 + d) as u8)
+        } else if upper {
+            digits.push((55 + d) as u8)
+        } else {
+            digits.push((87 + d) as u8)
+        }
+        v = v / 16
+    }
+    let mut out: Vec[u8] = []
+    let mut i = digits.len() - 1
+    while i >= 0 {
+        out.push(digits[i])
+        i -= 1
+    }
+    return out
+}
+
+// ------------------------------------------------------------------ the parser
+
+// A parsed address. `kind` is 4, 6, or 0 for "not an address".
+// IPv4: `v4` holds the four octets. IPv6: `g` holds the eight 16-bit groups.
+struct Ip {
+    kind: i64,
+    v4: Vec[i64],
+    g: Vec[i64],
+}
+
+fn not_ip() -> Ip {
+    return Ip { kind: 0, v4: [], g: [] }
+}
+
+// IPv4 as Python's ipaddress takes it: exactly four parts, each one to three decimal
+// digits, 0..255, and NO leading zero ("010" is refused, as Rust's std refuses it).
+fn parse_v4(t: Vec[u8]) -> Ip {
+    let mut parts: Vec[i64] = []
+    let mut start = 0
+    let mut i = 0
+    while i <= t.len() {
+        if i == t.len() || t[i] == DOT {
+            let n = i - start
+            if n < 1 || n > 3 {
+                return not_ip()
+            }
+            if n > 1 && t[start] == 48 {
+                return not_ip()
+            }
+            let mut v = 0
+            let mut k = start
+            while k < i {
+                if !is_digit(t[k]) {
+                    return not_ip()
+                }
+                v = v * 10 + ((t[k] as i64) - 48)
+                k += 1
+            }
+            if v > 255 {
+                return not_ip()
+            }
+            parts.push(v)
+            if parts.len() > 4 {
+                return not_ip()
+            }
+            start = i + 1
+        }
+        i += 1
+    }
+    if parts.len() != 4 {
+        return not_ip()
+    }
+    return Ip { kind: 4, v4: parts, g: [] }
+}
+
+// One 16-bit group: one to four hex digits.
+fn parse_hextet(t: Vec[u8]) -> i64 {
+    if t.len() < 1 || t.len() > 4 {
+        return -1
+    }
+    let mut v = 0
+    for b in t {
+        if !is_hex(b) {
+            return -1
+        }
+        let d = if is_digit(b) { (b as i64) - 48 } else if b >= 97 { (b as i64) - 87 } else { (b as i64) - 55 }
+        v = v * 16 + d
+    }
+    return v
+}
+
+// IPv6, line for line after Python's ipaddress.IPv6Address._ip_int_from_string:
+// split on ':', at least 3 parts; a dotted quad may stand in for the last two groups;
+// at most 9 parts; at most one empty part inside ('::'); a leading or trailing empty
+// part only as half of '::'; and '::' has to stand for at least one group.
+fn parse_v6(t: Vec[u8]) -> Ip {
+    if t.len() == 0 {
+        return not_ip()
+    }
+    let mut parts: Vec[Vec[u8]] = []
+    let mut start = 0
+    let mut i = 0
+    while i <= t.len() {
+        if i == t.len() || t[i] == COLON {
+            parts.push(sub(t, start, i))
+            start = i + 1
+        }
+        i += 1
+    }
+    if parts.len() < 3 {
+        return not_ip()
+    }
+    // a dotted quad at the end becomes two groups
+    let mut tail_v4: Vec[i64] = []
+    let last = parts[parts.len() - 1]
+    let mut has_dot = false
+    for b in last {
+        if b == DOT {
+            has_dot = true
+        }
+    }
+    let mut n = parts.len()
+    if has_dot {
+        let v4 = parse_v4(last)
+        if v4.kind != 4 {
+            return not_ip()
+        }
+        tail_v4 = v4.v4
+        n = n + 1     // the quad counts as two parts from here on
+    }
+    if n > 9 {
+        return not_ip()
+    }
+    // the parts as groups, the quad expanded (an empty part stays "empty")
+    // `words[i]` is -2 for an empty part, -1 for a bad one, else the value
+    let mut words: Vec[i64] = []
+    let plain = if has_dot { parts.len() - 1 } else { parts.len() }
+    let mut j = 0
+    while j < plain {
+        if parts[j].len() == 0 {
+            words.push(-2)
+        } else {
+            words.push(parse_hextet(parts[j]))
+        }
+        j += 1
+    }
+    if has_dot {
+        words.push(tail_v4[0] * 256 + tail_v4[1])
+        words.push(tail_v4[2] * 256 + tail_v4[3])
+    }
+    // find '::' among the inner parts
+    let mut skip = -1
+    let mut k = 1
+    while k < words.len() - 1 {
+        if words[k] == -2 {
+            if skip != -1 {
+                return not_ip()
+            }
+            skip = k
+        }
+        k += 1
+    }
+    let mut hi = if skip != -1 { skip } else { words.len() }
+    let mut lo = 0
+    let mut skipped = 0
+    if skip != -1 {
+        lo = words.len() - skip - 1
+        if words[0] == -2 {
+            hi -= 1
+            if hi != 0 {
+                return not_ip()
+            }
+        }
+        if words[words.len() - 1] == -2 {
+            lo -= 1
+            if lo != 0 {
+                return not_ip()
+            }
+        }
+        skipped = 8 - (hi + lo)
+        if skipped < 1 {
+            return not_ip()
+        }
+    } else {
+        if words.len() != 8 {
+            return not_ip()
+        }
+        if words[0] == -2 || words[words.len() - 1] == -2 {
+            return not_ip()
+        }
+    }
+    let mut g: Vec[i64] = []
+    let mut a = 0
+    let first = if words[0] == -2 { 1 } else { 0 }
+    while a < hi {
+        let w = words[first + a]
+        if w < 0 {
+            return not_ip()
+        }
+        g.push(w)
+        a += 1
+    }
+    let mut z = 0
+    while z < skipped {
+        g.push(0)
+        z += 1
+    }
+    let mut b = lo
+    while b > 0 {
+        let w = words[words.len() - b - (if words[words.len() - 1] == -2 { 1 } else { 0 })]
+        if w < 0 {
+            return not_ip()
+        }
+        g.push(w)
+        b -= 1
+    }
+    if g.len() != 8 {
+        return not_ip()
+    }
+    return Ip { kind: 6, v4: [], g: g }
+}
+
+// Python's ip_address(): IPv4 first, then IPv6. (A zone id, "%eth0", never reaches
+// here: '%' is not a token character.)
+fn parse_ip(t: Vec[u8]) -> Ip {
+    if t.len() == 0 {
+        return not_ip()
+    }
+    let v4 = parse_v4(t)
+    if v4.kind == 4 {
+        return v4
+    }
+    return parse_v6(t)
+}
+
+// ------------------------------------------------------------------ masking
+
+fn dotted(a: i64, b: i64, c: i64) -> Vec[u8] {
+    let mut out = decimal(a)
+    out.push(DOT)
+    extend(out, decimal(b))
+    out.push(DOT)
+    extend(out, decimal(c))
+    out.push(DOT)
+    out.push(48)
+    return out
+}
+
+// Python's str() for an IPv6 address: lower-case groups, no padding, and the longest
+// run of two or more zero groups (the first, on a tie) written as '::'.
+fn canonical_v6(g: Vec[i64]) -> Vec[u8] {
+    let mut best_start = -1
+    let mut best_len = 0
+    let mut run_start = -1
+    let mut run_len = 0
+    let mut i = 0
+    while i < 8 {
+        if g[i] == 0 {
+            run_len += 1
+            if run_start == -1 {
+                run_start = i
+            }
+            if run_len > best_len {
+                best_len = run_len
+                best_start = run_start
+            }
+        } else {
+            run_len = 0
+            run_start = -1
+        }
+        i += 1
+    }
+    let mut out: Vec[u8] = []
+    if best_len < 2 {
+        let mut k = 0
+        while k < 8 {
+            if k > 0 {
+                out.push(COLON)
+            }
+            extend(out, hex(g[k], false))
+            k += 1
+        }
+        return out
+    }
+    let mut k = 0
+    while k < best_start {
+        if k > 0 {
+            out.push(COLON)
+        }
+        extend(out, hex(g[k], false))
+        k += 1
+    }
+    out.push(COLON)
+    out.push(COLON)
+    k = best_start + best_len
+    let mut first = true
+    while k < 8 {
+        if !first {
+            out.push(COLON)
+        }
+        extend(out, hex(g[k], false))
+        first = false
+        k += 1
+    }
+    return out
+}
+
+fn is_mapped(g: Vec[i64]) -> bool {
+    return g[0] == 0 && g[1] == 0 && g[2] == 0 && g[3] == 0 && g[4] == 0 && g[5] == 65535
+}
+
+fn last_colon(t: Vec[u8]) -> i64 {
+    let mut i = t.len() - 1
+    while i >= 0 {
+        if t[i] == COLON {
+            return i
+        }
+        i -= 1
+    }
+    return -1
+}
+
+// mask(ip, original), as the reference does it.
+fn mask(ip: Ip, original: Vec[u8]) -> Vec[u8] {
+    if ip.kind == 4 {
+        return dotted(ip.v4[0], ip.v4[1], ip.v4[2])
+    }
+    let g = ip.g
+    if is_mapped(g) {
+        // 🗣️ Fable R1: zero the last 8 bits, written back in the notation it came in.
+        let mut has_dot = false
+        for b in original {
+            if b == DOT {
+                has_dot = true
+            }
+        }
+        let cut = last_colon(original)
+        if has_dot {
+            // dotted in, dotted out; the prefix keeps its input case ("::FFFF:")
+            let mut out = sub(original, 0, cut + 1)
+            extend(out, dotted(g[6] / 256, g[6] % 256, g[7] / 256))
+            return out
+        }
+        // pure hex in, pure hex out: mask the NUMBER of the last group
+        let last = sub(original, cut + 1, original.len())
+        if last.len() == 0 {
+            return original
+        }
+        let mut upper = false
+        for b in last {
+            if is_upper_hex(b) {
+                upper = true
+            }
+        }
+        let value = parse_hextet(last)
+        let masked = value - (value % 256)
+        let mut out = sub(original, 0, cut + 1)
+        extend(out, hex(masked, upper))
+        return out
+    }
+    // a regular IPv6 address keeps its first 48 bits
+    return canonical_v6([g[0], g[1], g[2], 0, 0, 0, 0, 0])
+}
+
+// ------------------------------------------------------------------ the token rules
+
+// A start and end inside a token.
+struct Span {
+    s: i64,
+    e: i64,
+}
+
+// 🗣️ Fable's R2: take the whole run of dots and colons at each end of the token. The
+// tail keeps '::' only if its run STARTS with two colons, the head only if its run
+// ENDS with two; otherwise nothing. At most four candidates, longest first (ties in
+// the order they were made, as Python's stable sort leaves them).
+fn peel_candidates(t: Vec[u8]) -> Vec[Span] {
+    let n = t.len()
+    let mut head = 0
+    while head < n && (t[head] == DOT || t[head] == COLON) {
+        head += 1
+    }
+    if head == n {
+        return []
+    }
+    let mut tail = 0
+    while tail < n && (t[n - 1 - tail] == DOT || t[n - 1 - tail] == COLON) {
+        tail += 1
+    }
+    let mut starts: Vec[i64] = []
+    if head >= 2 && t[head - 1] == COLON && t[head - 2] == COLON {
+        starts.push(head - 2)
+    }
+    starts.push(head)
+    let mut ends: Vec[i64] = []
+    if tail >= 2 && t[n - tail] == COLON && t[n - tail + 1] == COLON {
+        ends.push(n - tail + 2)
+    }
+    ends.push(n - tail)
+    let mut combos: Vec[Span] = []
+    for st in starts {
+        for en in ends {
+            combos.push(Span { s: st, e: en })
+        }
+    }
+    // stable sort, longest first (at most four: a plain insertion sort)
+    let mut sorted: Vec[Span] = []
+    for c in combos {
+        let mut at = sorted.len()
+        let mut i = 0
+        while i < sorted.len() {
+            if (c.e - c.s) > (sorted[i].e - sorted[i].s) {
+                at = i
+                break
+            }
+            i += 1
+        }
+        let mut next: Vec[Span] = []
+        let mut k = 0
+        while k < sorted.len() {
+            if k == at {
+                next.push(c)
+            }
+            next.push(sorted[k])
+            k += 1
+        }
+        if at == sorted.len() {
+            next.push(c)
+        }
+        sorted = next
+    }
+    return sorted
+}
+
+// A result that may be "nothing changed".
+struct Got {
+    ok: bool,
+    v: Vec[u8],
+}
+
+fn nothing() -> Got {
+    return Got { ok: false, v: [] }
+}
+
+// _as_v6: the piece as one IPv6 address, or after R2's end peel.
+fn as_v6(piece: Vec[u8]) -> Got {
+    let ip = parse_ip(piece)
+    if ip.kind == 6 {
+        return Got { ok: true, v: mask(ip, piece) }
+    }
+    for c in peel_candidates(piece) {
+        let cand = sub(piece, c.s, c.e)
+        let p = parse_ip(cand)
+        if p.kind == 6 {
+            let mut out = sub(piece, 0, c.s)
+            extend(out, mask(p, cand))
+            extend(out, sub(piece, c.e, piece.len()))
+            return Got { ok: true, v: out }
+        }
+    }
+    return nothing()
+}
+
+// 🗣️ Fable's R5: an IPv4 address is digits and dots only, so a LETTER (or a colon)
+// separates. Each maximal run of digits and dots is tested on its own, its outer dots
+// stripped and kept. Over-masks a four-part number inside hex text: accepted.
+fn rescue_v4(piece: Vec[u8]) -> Got {
+    let mut out: Vec[u8] = []
+    let mut changed = false
+    let n = piece.len()
+    let mut i = 0
+    while i < n {
+        if !(is_digit(piece[i]) || piece[i] == DOT) {
+            out.push(piece[i])
+            i += 1
+            continue
+        }
+        let mut j = i
+        while j < n && (is_digit(piece[j]) || piece[j] == DOT) {
+            j += 1
+        }
+        // the run is piece[i..<j]; its core is the run without outer dots
+        let mut cs = i
+        while cs < j && piece[cs] == DOT {
+            cs += 1
+        }
+        let mut ce = j
+        while ce > cs && piece[ce - 1] == DOT {
+            ce -= 1
+        }
+        let core = sub(piece, cs, ce)
+        let ip = if core.len() > 0 { parse_ip(core) } else { not_ip() }
+        if ip.kind == 4 {
+            changed = true
+            extend(out, sub(piece, i, cs))
+            extend(out, mask(ip, core))
+            extend(out, sub(piece, ce, j))
+        } else {
+            extend(out, sub(piece, i, j))
+        }
+        i = j
+    }
+    if changed {
+        return Got { ok: true, v: out }
+    }
+    return nothing()
+}
+
+// _atoms: every run of digits and dots that a real parser accepts as IPv4, as spans
+// (outer dots not included). Sorted and disjoint by construction.
+fn atoms(t: Vec[u8]) -> Vec[Span] {
+    let mut spans: Vec[Span] = []
+    let n = t.len()
+    let mut i = 0
+    while i < n {
+        if !(is_digit(t[i]) || t[i] == DOT) {
+            i += 1
+            continue
+        }
+        let mut j = i
+        while j < n && (is_digit(t[j]) || t[j] == DOT) {
+            j += 1
+        }
+        let mut cs = i
+        while cs < j && t[cs] == DOT {
+            cs += 1
+        }
+        let mut ce = j
+        while ce > cs && t[ce - 1] == DOT {
+            ce -= 1
+        }
+        if ce > cs && parse_ip(sub(t, cs, ce)).kind == 4 {
+            spans.push(Span { s: cs, e: ce })
+        }
+        i = j
+    }
+    return spans
+}
+
+fn one_piece(piece: Vec[u8]) -> Vec[u8] {
+    if piece.len() == 0 {
+        return piece
+    }
+    let v6 = as_v6(piece.clone())
+    if v6.ok {
+        return v6.v
+    }
+    let r = rescue_v4(piece)
+    if r.ok {
+        return r.v
+    }
+    return piece
+}
+
+// ⭐ Lumen's 3″ (the chosen design): the whole token as IPv6 first; else split ONLY on
+// dots outside every IPv4 atom, and treat each piece on its own. One pointer walks the
+// atoms forward as the dots go by, so a long hostile line stays linear (Lumen 23:07).
+fn scrub_token(t: Vec[u8]) -> Vec[u8] {
+    let v6 = as_v6(t.clone())
+    if v6.ok {
+        return v6.v
+    }
+    let found = atoms(t)
+    let mut ai = 0
+    let mut out: Vec[u8] = []
+    let mut start = 0
+    let mut k = 0
+    while k < t.len() {
+        if t[k] == DOT {
+            while ai < found.len() && found[ai].e <= k {
+                ai += 1
+            }
+            if !(ai < found.len() && found[ai].s <= k) {
+                extend(out, one_piece(sub(t, start, k)))
+                out.push(DOT)
+                start = k + 1
+            }
+        }
+        k += 1
+    }
+    extend(out, one_piece(sub(t, start, t.len())))
+    return out
+}
+
+// ------------------------------------------------------------------ a whole line
+
+fn is_timestamp(f: Vec[u8]) -> bool {
+    // YYYY/MM/DD HH:MM:SS, optionally .fraction (ASCII digits)
+    if f.len() < 19 {
+        return false
+    }
+    let shape = "dddd/dd/dd dd:dd:dd"
+    let mut i = 0
+    for want in shape.bytes {
+        let b = f[i]
+        if want == 100 {
+            if !is_digit(b) {
+                return false
+            }
+        } else if b != want {
+            return false
+        }
+        i += 1
+    }
+    if f.len() == 19 {
+        return true
+    }
+    if f[19] != DOT || f.len() == 20 {
+        return false
+    }
+    let mut k = 20
+    while k < f.len() {
+        if !is_digit(f[k]) {
+            return false
+        }
+        k += 1
+    }
+    return true
+}
+
+fn scrub_line(raw_len: i64, text: String) -> String {
+    let mut out = String()
+    if raw_len > LIMIT {
+        // too long to scrub safely: keep only a timestamp to line it up by, and the size
+        let mut first: Vec[u8] = []
+        for b in text.bytes {
+            if b == 9 {
+                break
+            }
+            first.push(b)
+        }
+        if is_timestamp(first) {
+            for b in first {
+                out.push(b as scalar)
+            }
+        }
+        out.push_str(f"\t[scrubbed: line over length limit, {raw_len} bytes]")
+        return out
+    }
+    let mut tok: Vec[u8] = []
+    for c in text.scalars {
+        if is_tok(c) {
+            tok.push(c as u8)
+        } else {
+            if tok.len() > 0 {
+                for b in scrub_token(tok) {
+                    out.push(b as scalar)
+                }
+                tok = []
+            }
+            out.push(c)
+        }
+    }
+    if tok.len() > 0 {
+        for b in scrub_token(tok) {
+            out.push(b as scalar)
+        }
+    }
+    return out
+}
+
+// `--check-address` is for the tests: each line in, "yes" or "no" out, saying whether the
+// address parser accepts the WHOLE line as one address (tests/scrubber_tests.json,
+// "address_parser"). Without it, the program scrubs.
+fn main(check_address: bool = false) throws {
+    // byte_lines, not lines: a log line with a junk byte in it is still a line.
+    // The junk becomes U+FFFD and the rest of the line is still scrubbed.
+    for line in io::byte_lines() {
+        if check_address {
+            let mut t: Vec[u8] = []
+            for b in line.iter() {
+                t.push(b)
+            }
+            println(if parse_ip(t).kind != 0 { "yes" } else { "no" })
+        } else {
+            println(scrub_line(line.len(), line.text_lossy()))
+        }
+    }
+}

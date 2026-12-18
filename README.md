@@ -10,15 +10,40 @@ It never masks by "looks like an address". It masks only what a **real address p
 
 ## Status
 
-🚧 **Tests first, Nikaia code next.** This repository starts with the test file and a checked reference version, written *before* any Nikaia code, so the Nikaia program has an exact target: its output must match the expected output byte for byte.
+✅ **It works.** The Nikaia scrubber in `src/main.nika` passes every test (25 address-parser cases, 70 whole-line cases, byte for byte) and agrees with the Python reference on **60,000 random hostile lines** (three seeds, 0 differences).
 
 | What | Where | State |
 |---|---|---|
-| Test cases: 25 address-parser cases + 70 whole-line cases, with exact expected output | `tests/scrubber_tests.json` | ✅ |
+| **The scrubber, in Nikaia** | `src/main.nika` | ✅ 95 / 95 tests |
+| Test cases, with exact expected output | `tests/scrubber_tests.json` | ✅ |
+| Test runner for the Nikaia binary | `tests/run_tests.py` | ✅ |
+| Random differential test against the reference | `tests/fuzz_against_reference.py` | ✅ 0 differences in 60,000 lines (and 1,416 of 2,000 when pointed at `cat`, so it can fail) |
 | Generator for the test file (edit this, never the JSON) | `reference/make_tests.py` | ✅ |
-| Reference scrubber in Python, used only to prove the expected answers are right | `reference/reference_scrubber.py` → `0 failure(s)` | ✅ |
+| Reference scrubber in Python, used only to prove the expected answers are right | `reference/reference_scrubber.py` | ✅ 0 failures |
 | The design comparison that chose the token rules | `reference/compare_designs*.py`, `reference/*_RESULTS_*.txt` | ✅ |
-| **The scrubber, in Nikaia** | `src/` | 🔨 in progress |
+| What we found in Nikaia along the way | `NIKAIA_FINDINGS.md` | 📝 |
+
+## Build and run
+
+Nikaia has no releases yet, so the compiler is built from its repository, at the commit this was tested with:
+
+```sh
+git clone https://github.com/Nikaia-Foundation/Nikaia.git && cd Nikaia
+git checkout db04f7b0cd31c0757c43805c0a237adb06a39984      # 2026-12-17, the commit we tested with
+cargo +1.100.1 build --release -p nikaia                     # see NIKAIA_FINDINGS.md about the Rust version
+export PATH="$PWD/target/release:$PATH"
+
+cd path/to/nikaia-log-scrubber
+RUSTUP_TOOLCHAIN=1.100.1 nikaia build
+cat access.log | target/nikaia/bin/nikaia-log-scrubber > access.scrubbed.log
+
+python3 tests/run_tests.py                     # 0 failure(s)
+python3 tests/fuzz_against_reference.py 20000  # 0 difference(s)
+```
+
+Every input line gives exactly one output line. A line with a byte that is not UTF-8 is still scrubbed (the bad byte becomes U+FFFD). A line over 65,536 bytes is replaced by a marker holding only its timestamp and its length.
+
+The reference-only commands still work without Nikaia:
 
 ```sh
 python reference/make_tests.py          # rewrite tests/scrubber_tests.json from the generator
@@ -27,7 +52,7 @@ python reference/reference_scrubber.py  # check every expected answer: 0 failure
 
 ## The addresses in this repository
 
-Every address here is from a **documentation range** (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`; RFC 5737 and RFC 3849), **invalid on purpose** (`256.1.1.1`, `010.1.1.1`), a **special address** (`0.0.0.0`, `255.255.255.255`, `::1`, `fe80::1`), or a **deliberate edge case**: the version strings `SomeApp/1.2.3.4` and `Chrome/130.0.0.0`, which are here precisely because a version number can be a valid address. No line from a real server log is in this repository, and none ever will be.
+Every address here is from a **documentation range** (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`; RFC 5737 and RFC 3849), **invalid on purpose** (`256.1.1.1`, `010.1.1.1`), a **special address** (`0.0.0.0`, `255.255.255.255`, `::1`, `fe80::1`, the NAT64 prefix `64:ff9b::`), or a **deliberate edge case**: the version strings `SomeApp/1.2.3.4` and `Chrome/130.0.0.0`, which are here precisely because a version number can be a valid address. No line from a real server log is in this repository, and none ever will be.
 
 ## Bugs in Nikaia
 
