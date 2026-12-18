@@ -10,13 +10,13 @@ It never masks by "looks like an address". It masks only what a **real address p
 
 ## Status
 
-✅ **It works.** The Nikaia scrubber in `src/main.nika` passes every test (25 address-parser cases, 70 whole-line cases, byte for byte) and agrees with the Python reference on **60,000 random hostile lines** (three seeds, 0 differences).
+✅ **It works.** The Nikaia scrubber in `src/main.nika` passes every test (25 address-parser cases, 70 whole-line cases and 5 whole-stream cases, byte for byte) and agrees with the Python reference on **60,000 random hostile lines** (three seeds, 0 differences).
 
 | What | Where | State |
 |---|---|---|
-| **The scrubber, in Nikaia** | `src/main.nika` | ✅ 95 / 95 tests |
+| **The scrubber, in Nikaia** | `src/main.nika` | ✅ 100 / 100 tests |
 | Test cases, with exact expected output | `tests/scrubber_tests.json` | ✅ |
-| Test runner for the Nikaia binary | `tests/run_tests.py` | ✅ |
+| Test runner for the Nikaia binary, incl. whole-stream cases (no final newline, a 50 MB line) | `tests/run_tests.py` | ✅ |
 | Random differential test against the reference | `tests/fuzz_against_reference.py` | ✅ 0 differences in 60,000 lines (and 1,416 of 2,000 when pointed at `cat`, so it can fail) |
 | Generator for the test file (edit this, never the JSON) | `reference/make_tests.py` | ✅ |
 | Reference scrubber in Python, used only to prove the expected answers are right | `reference/reference_scrubber.py` | ✅ 0 failures |
@@ -41,7 +41,7 @@ python3 tests/run_tests.py                     # 0 failure(s)
 python3 tests/fuzz_against_reference.py 20000  # 0 difference(s)
 ```
 
-Every input line gives exactly one output line. A line with a byte that is not UTF-8 is still scrubbed (the bad byte becomes U+FFFD). A line over 65,536 bytes is replaced by a marker holding only its timestamp and its length.
+Every input line gives exactly one output line, and nothing but the addresses changes: a carriage return stays, a blank line stays blank, and a last line that arrived with no newline leaves with none. A line with a byte that is not UTF-8 is still scrubbed (the bad byte becomes U+FFFD). A line over 65,536 bytes is replaced by a marker holding only its timestamp and its length, and it is never held in memory: only its first 65,536 bytes are kept while the rest is counted (a 300 MB line went through in about a second using 2.7 MB).
 
 The reference-only commands still work without Nikaia:
 

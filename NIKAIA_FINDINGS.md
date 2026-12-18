@@ -53,7 +53,7 @@ the warning `NK1350` that then told us two of our `.clone()` calls were pointles
 callee only lends. Following the messages literally gave a program that builds with no
 warnings. The `main` options message ("with only options, leave the `;` out") was the same.
 
-## 4. `io::byte_lines()` is exactly right for this job ✅
+## 4. `io::byte_lines()` is almost exactly right for this job ✅
 
 Log files carry junk bytes. `io::byte_lines()` plus `Bytes::text_lossy()` gave us "every input
 line becomes exactly one output line, junk bytes as U+FFFD", which is what the scrubber's spec
@@ -65,3 +65,14 @@ for byte.
 Without it: `Error: running \`cargo build\`: no such file or directory: cargo`. Clear enough;
 a line saying "Nikaia uses the Rust toolchain to build; is `~/.cargo/bin` on your PATH?" would
 save a newcomer a minute.
+
+## 6. A bounded line reader would help: `io::byte_lines(max: n)`? 💡
+
+We started with `io::byte_lines()` and moved to `io::bytes()` plus our own split, for two
+reasons Fable found in review: (a) `byte_lines` does not say whether the last line ended with a
+newline, so a program that wants to change nothing else adds one; (b) it hands over each line
+whole, so one corrupt multi-gigabyte "line" is read into memory before the program can refuse
+it. With `io::bytes()` (and `Bytes(v)` to get `text_lossy()` back) both were easy: a 300 MB line
+went through in about a second at 2.7 MB peak. A `max:` option on `byte_lines` that hands over
+the first `n` bytes and the real length, plus a way to know the last line had no newline, would
+make the short version safe too. Only a suggestion; `io::bytes()` worked well.

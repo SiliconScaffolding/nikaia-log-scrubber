@@ -49,5 +49,28 @@ for c in d["lines"]:
             print("   exit", p.returncode, p.stderr.decode("utf-8", "replace")[:300])
         print("   want:", want[:300])
         print("   got: ", got[:300])
-print(f"\n{fails} failure(s). ({len(d['address_parser'])} parser + {len(d['lines'])} line cases)")
+# 🌊 Whole-stream promises (Fable's review, 2026-12-18): these are about the FILE, not one
+# line, so the per-line Python reference can't check them.
+STREAM = [
+    ("last line with no newline leaves with none", b"a 203.0.113.9", b"a 203.0.113.0"),
+    ("CRLF, a blank line, then a last line with no newline", b"x\r\n\ny 192.0.2.5", b"x\r\n\ny 192.0.2.0"),
+    ("empty input, empty output", b"", b""),
+    ("only newlines stay only newlines", b"\n\n\n", b"\n\n\n"),
+]
+for name, raw, want in STREAM:
+    p, _ = run([], raw)
+    ok = p.returncode == 0 and p.stdout == want
+    fails += not ok
+    print(f"{'PASS' if ok else 'FAIL'}  stream  {name}")
+    if not ok:
+        print("   want:", want, "\n   got: ", p.stdout)
+# a 50 MB line must not be held in memory: it becomes the marker, and the NEXT line is scrubbed
+big = b"2026/12/06 08:26:41.671\t" + b"a" * 50_000_000 + b"\nnext 203.0.113.9\n"
+p, ms = run([], big)
+want = b"2026/12/06 08:26:41.671\t[scrubbed: line over length limit, 50000024 bytes]\nnext 203.0.113.0\n"
+ok = p.returncode == 0 and p.stdout == want
+fails += not ok
+print(f"{'PASS' if ok else 'FAIL'}  stream  a 50 MB line becomes the marker, and the next line is still scrubbed ({ms:.0f} ms)")
+STREAM_COUNT = len(STREAM) + 1
+print(f"\n{fails} failure(s). ({len(d['address_parser'])} parser + {len(d['lines'])} line + {STREAM_COUNT} stream cases)")
 sys.exit(1 if fails else 0)

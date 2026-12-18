@@ -739,21 +739,43 @@ fn scrub_line(raw_len: i64, text: String) -> String {
     return out
 }
 
+// One line out for one line in. `line` holds at most LIMIT bytes of it (see main);
+// `full_len` is the line's real length, which decides whether it is scrubbed at all.
+fn one_line(line: Vec[u8], full_len: i64, check_address: bool) -> String {
+    if check_address {
+        return if parse_ip(line).kind != 0 { "yes" } else { "no" }
+    }
+    return scrub_line(full_len, Bytes(line).text_lossy())
+}
+
 // `--check-address` is for the tests: each line in, "yes" or "no" out, saying whether the
 // address parser accepts the WHOLE line as one address (tests/scrubber_tests.json,
 // "address_parser"). Without it, the program scrubs.
+//
+// Reading: raw chunks of standard input (io::bytes), split into lines here, because that
+// lets the program keep two promises a line reader can't (Fable's review, 2026-12-18):
+//   - nothing else changes: a last line that arrived with no newline leaves with none;
+//   - never crashes: a "line" of a gigabyte is not held in memory. Only its first LIMIT
+//     bytes are kept (enough for the marker's timestamp) and the rest is only counted.
+// A line with a junk byte is still a line: the junk becomes U+FFFD and the rest is scrubbed.
 fn main(check_address: bool = false) throws {
-    // byte_lines, not lines: a log line with a junk byte in it is still a line.
-    // The junk becomes U+FFFD and the rest of the line is still scrubbed.
-    for line in io::byte_lines() {
-        if check_address {
-            let mut t: Vec[u8] = []
-            for b in line.iter() {
-                t.push(b)
+    let mut line: Vec[u8] = []
+    let mut full_len = 0
+    for chunk in io::bytes() {
+        for b in chunk.iter() {
+            if b == 10 {
+                println(one_line(line, full_len, check_address))
+                line = []
+                full_len = 0
+            } else {
+                full_len += 1
+                if full_len <= LIMIT {
+                    line.push(b)
+                }
             }
-            println(if parse_ip(t).kind != 0 { "yes" } else { "no" })
-        } else {
-            println(scrub_line(line.len(), line.text_lossy()))
         }
+    }
+    if full_len > 0 {
+        print(one_line(line, full_len, check_address))
     }
 }
