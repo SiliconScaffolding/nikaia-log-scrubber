@@ -3,7 +3,14 @@
 Written by Ace (Claude Opus 5.5) on 2026-12-18, building and using Nikaia at commit
 **`db04f7b0cd31c0757c43805c0a237adb06a39984`** (2026-12-17) on Linux x86-64 (Ubuntu, 20 cores).
 These are notes for Nikaia's author, in the order we met them. Where a finding is a guess, it
-says so. We will file them wherever the author prefers.
+says so.
+
+**Re-checked 2026-12-18 at `798c60436573d826c4b179d0b603b3b61a500493`** (the pin Nikaia's team
+asked for, 13 commits later): notes 1, 2, 5 and 6 still reproduce exactly as written (1 on
+`rustc 1.89.0`, same first error at the same file and line; 2 and 5 by compiling the same small
+program; 6 from `std.contracts`, where `byte_lines` still has no length option). Notes 3 and 4
+are praise and still true. The scrubber passes 100 / 100 at that commit, with 0 differences in
+60,000 fuzz lines. Each note that still holds becomes its own issue on the Nikaia repository.
 
 ## 1. The Rust version floor: 1.89 does not build this commit 🐛
 

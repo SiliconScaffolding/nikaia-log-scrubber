@@ -29,13 +29,14 @@ Nikaia has no releases yet, so the compiler is built from its repository, at the
 
 ```sh
 git clone https://github.com/Nikaia-Foundation/Nikaia.git && cd Nikaia
-git checkout db04f7b0cd31c0757c43805c0a237adb06a39984      # 2026-12-17, the commit we tested with
+git checkout 798c60436573d826c4b179d0b603b3b61a500493      # 2026-12-18, the pin Nikaia's team asked for
 cargo +1.100.1 build --release -p nikaia                     # see NIKAIA_FINDINGS.md about the Rust version
 export PATH="$PWD/target/release:$PATH"
 
 cd path/to/nikaia-log-scrubber
 RUSTUP_TOOLCHAIN=1.100.1 nikaia build
 cat access.log | target/nikaia/bin/nikaia-log-scrubber > access.scrubbed.log
+# Tested at that pin (and at db04f7b0 the day before): 100 / 100 tests, 0 fuzz differences.
 
 python3 tests/run_tests.py                     # 0 failure(s)
 python3 tests/fuzz_against_reference.py 20000  # 0 difference(s)
