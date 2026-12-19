@@ -83,3 +83,17 @@ it. With `io::bytes()` (and `Bytes(v)` to get `text_lossy()` back) both were eas
 went through in about a second at 2.7 MB peak. A `max:` option on `byte_lines` that hands over
 the first `n` bytes and the real length, plus a way to know the last line had no newline, would
 make the short version safe too. Only a suggestion; `io::bytes()` worked well.
+
+## Since then (2026-12-19, at develop `ca6f0cb8a`, 0.0.1796)
+
+- Notes 1, 2, 5 and 6 became Nikaia issues #4046 to #4049, and all four are **closed**:
+  1 (the Rust floor is now 1.96, and an older Rust stops with one message), 2 and 5 (both help
+  lines now say what to do), 6 (`io::byte_lines(line_cap: …)` hands out each line with `ended`,
+  and a longer line is an `io::LineTooLong` a `catch` reads on from). Checked by us in a clean
+  container before anyone said "confirmed".
+- This program now uses that reader (100 / 100; a 50 MB line in 49 ms, against 175 ms with our
+  own splitter).
+- **New, 7:** taking the compiler's own `NK2310` hint (a view `piece[a..<b]` into an `Array[u8]`
+  parameter) hit an internal compiler error, `NK1343`: `for b in more { out.push(b) }` over an
+  `Array[u8]` parameter passes the checker and fails in Rust. Walking it by index works, so this
+  program does that for now. Sent with a 12-line reproduction.

@@ -22,6 +22,7 @@ It never masks by "looks like an address". It masks only what a **real address p
 | Reference scrubber in Python, used only to prove the expected answers are right | `reference/reference_scrubber.py` | ✅ 0 failures |
 | The design comparison that chose the token rules | `reference/compare_designs*.py`, `reference/*_RESULTS_*.txt` | ✅ |
 | What we found in Nikaia along the way | `NIKAIA_FINDINGS.md` | 📝 |
+| The same program with Nikaia's own `net::IpAddr` deciding what an address is | `variants/net-ipaddr/` | ✅ 100 / 100, 0 fuzz differences |
 
 ## Build and run
 
@@ -29,20 +30,20 @@ Nikaia has no releases yet, so the compiler is built from its repository, at the
 
 ```sh
 git clone https://github.com/Nikaia-Foundation/Nikaia.git && cd Nikaia
-git checkout 798c60436573d826c4b179d0b603b3b61a500493      # 2026-12-18, the pin Nikaia's team asked for
-cargo +1.100.1 build --release -p nikaia                     # see NIKAIA_FINDINGS.md about the Rust version
+git checkout ca6f0cb8a                                    # 2026-12-19, develop (0.0.1796): the first with the new io::byte_lines
+cargo build --release -p nikaia                              # needs Rust 1.96 or newer (Nikaia's floor since #4046)
 export PATH="$PWD/target/release:$PATH"
 
 cd path/to/nikaia-log-scrubber
-RUSTUP_TOOLCHAIN=1.100.1 nikaia build
+nikaia build
 cat access.log | target/nikaia/bin/nikaia-log-scrubber > access.scrubbed.log
-# Tested at that pin (and at db04f7b0 the day before): 100 / 100 tests, 0 fuzz differences.
+# Tested at that pin in a rootless container: 100 / 100 tests, 0 fuzz differences.
 
 python3 tests/run_tests.py                     # 0 failure(s)
 python3 tests/fuzz_against_reference.py 20000  # 0 difference(s)
 ```
 
-Every input line gives exactly one output line, and nothing but the addresses changes: a carriage return stays, a blank line stays blank, and a last line that arrived with no newline leaves with none. A line with a byte that is not UTF-8 is still scrubbed (the bad byte becomes U+FFFD). A line over 65,536 bytes is replaced by a marker holding only its timestamp and its length, and it is never held in memory: only its first 65,536 bytes are kept while the rest is counted (a 300 MB line went through in about a second using 2.7 MB).
+Every input line gives exactly one output line, and nothing but the addresses changes: a carriage return stays, a blank line stays blank, and a last line that arrived with no newline leaves with none. A line with a byte that is not UTF-8 is still scrubbed (the bad byte becomes U+FFFD). A line over 65,536 bytes is replaced by a marker holding only its timestamp and its length, and it is never held in memory: Nikaia's `io::byte_lines(line_cap: …)` keeps only its first 65,536 bytes and its real length (a 50 MB line takes 49 ms). That reader was built by Nikaia's team after our note 6; before it existed, this program split `io::bytes()` itself (see the history).
 
 The reference-only commands still work without Nikaia:
 
