@@ -1,0 +1,12 @@
+fn extend(mut out: Vec[u8], more: Array[u8]) {
+    for b in more {
+        out.push(b)
+    }
+}
+
+fn main() throws {
+    let piece: Vec[u8] = [104, 101, 108, 108, 111]
+    let mut out: Vec[u8] = []
+    extend(out, piece[1..<3])
+    println(f"{out.len()}")
+}

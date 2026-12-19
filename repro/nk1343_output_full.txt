@@ -1,0 +1,126 @@
+nikaia ca6f0cb8affd95a53371089b3a6880afc32053fa
+rustc 1.100.1 (20ddd0171 2026-11-25)
+    Updating crates.io index
+    Updating git repository `https://github.com/keywan-ghadami/winnow-grammar`
+     Locking 117 packages to highest compatible versions
+ Downloading crates ...
+  Downloaded ahash v0.8.17
+  Downloaded cfg-if v1.0.5
+  Downloaded bitflags v2.13.2
+  Downloaded errno v0.3.15
+  Downloaded either v1.19.0
+  Downloaded quote v1.0.47
+  Downloaded find-msvc-tools v0.1.18
+  Downloaded zeroize v1.9.2
+  Downloaded smallvec v1.16.7
+  Downloaded memmap2 v0.9.12
+  Downloaded allocator-api2 v0.2.22
+  Downloaded getrandom v0.4.4
+  Downloaded proc-macro2 v1.0.107
+  Downloaded serde_core v1.0.230
+  Downloaded polling v3.12.0
+  Downloaded serde v1.0.230
+  Downloaded unicode-ident v1.0.27
+  Downloaded memchr v2.8.4
+  Downloaded io-uring v0.7.17
+  Downloaded unicode-segmentation v1.14.0
+  Downloaded unicode-normalization v0.1.26
+  Downloaded cc v1.15.0
+  Downloaded winnow v1.0.5
+  Downloaded syn v2.0.119
+  Downloaded zerocopy v0.8.66
+  Downloaded regex-syntax v0.8.12
+  Downloaded rustls v0.23.49
+  Downloaded regex-automata v0.4.19
+  Downloaded libc v0.2.191
+   Compiling libc v0.2.191
+   Compiling cfg-if v1.0.5
+   Compiling crossbeam-utils v0.8.23
+   Compiling quote v1.0.47
+   Compiling zerocopy v0.8.66
+   Compiling version_check v0.9.5
+   Compiling getrandom v0.4.4
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling crossbeam-epoch v0.9.21
+   Compiling once_cell v1.21.4
+   Compiling parking_lot_core v0.9.12
+   Compiling crossbeam-deque v0.8.8
+   Compiling bitflags v2.13.2
+   Compiling rayon-core v1.13.0
+   Compiling scopeguard v1.2.0
+   Compiling allocator-api2 v0.2.22
+   Compiling memchr v2.8.4
+   Compiling smallvec v1.16.7
+   Compiling lock_api v0.4.14
+   Compiling cc v1.15.0
+   Compiling rustix v1.1.6
+   Compiling zeroize v1.9.2
+   Compiling paste v1.0.15
+   Compiling io-uring v0.7.17
+   Compiling linux-raw-sys v0.12.1
+   Compiling untrusted v0.9.0
+   Compiling either v1.19.0
+   Compiling text-key v0.1.0 (/home/nik/nikaia/crates/unsafe/text-key)
+   Compiling ahash v0.8.17
+   Compiling rustls v0.23.49
+   Compiling tether v0.1.0 (/home/nik/nikaia/crates/unsafe/tether)
+   Compiling tinyvec v1.13.3
+   Compiling rustls-pki-types v1.16.0
+   Compiling subtle v2.6.1
+   Compiling proven-index v0.1.0 (/home/nik/nikaia/crates/unsafe/proven-index)
+   Compiling openssl-probe v0.2.2
+   Compiling regex-syntax v0.8.12
+   Compiling simdutf8 v0.1.5
+   Compiling joined-borrow v0.1.0 (/home/nik/nikaia/crates/unsafe/joined-borrow)
+   Compiling sha256-ni v0.1.0 (/home/nik/nikaia/crates/unsafe/sha256-ni)
+   Compiling ref-or-box v0.1.0 (/home/nik/nikaia/crates/unsafe/ref-or-box)
+   Compiling shared-bytes v0.1.0 (/home/nik/nikaia/crates/unsafe/shared-bytes)
+   Compiling float-lanes v0.1.0 (/home/nik/nikaia/crates/unsafe/float-lanes)
+   Compiling moved-task v0.1.0 (/home/nik/nikaia/crates/unsafe/moved-task)
+   Compiling byte-blocks v0.1.0 (/home/nik/nikaia/crates/unsafe/byte-blocks)
+   Compiling unicode-segmentation v1.14.0
+   Compiling crc32c v0.1.0 (/home/nik/nikaia/crates/unsafe/crc32c)
+   Compiling c-boundary v0.1.0 (/home/nik/nikaia/crates/unsafe/c-boundary)
+   Compiling low-bits v0.1.0 (/home/nik/nikaia/crates/unsafe/low-bits)
+   Compiling privileged-start v0.1.0 (/home/nik/nikaia/crates/unsafe/privileged-start)
+   Compiling c-text v0.1.0 (/home/nik/nikaia/crates/unsafe/c-text)
+   Compiling winnow v1.0.5
+   Compiling aho-corasick v1.1.5
+   Compiling byte-window v0.1.0 (/home/nik/nikaia/crates/unsafe/byte-window)
+   Compiling unicode-normalization v0.1.26
+   Compiling rustls-native-certs v0.8.5
+   Compiling syn v2.0.119
+   Compiling rayon v1.12.0
+   Compiling getrandom v0.2.17
+   Compiling memmap2 v0.9.12
+   Compiling child-usage v0.1.0 (/home/nik/nikaia/crates/unsafe/child-usage)
+   Compiling ring v0.17.14
+   Compiling checked-text v0.1.0 (/home/nik/nikaia/crates/unsafe/checked-text)
+   Compiling regex-automata v0.4.19
+   Compiling file-ring v0.1.0 (/home/nik/nikaia/crates/unsafe/file-ring)
+   Compiling polling v3.12.0
+   Compiling polled v0.1.0 (/home/nik/nikaia/crates/unsafe/polled)
+   Compiling hashbrown v0.14.5
+   Compiling winnow-grammar-model v0.2.0 (https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd01)
+   Compiling dashmap v6.2.1
+   Compiling lasso v0.7.3
+   Compiling rustls-webpki v0.103.17
+   Compiling winnow-grammar-macros v0.2.0 (https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd01)
+   Compiling winnow-grammar v0.2.0 (https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd01)
+   Compiling task-block v0.1.0 (/home/nik/nikaia/crates/unsafe/task-block)
+   Compiling nikaia-std v0.1.0 (/home/nik/nikaia/crates/nikaia-std)
+   Compiling ice v0.1.0 (/work/target/nikaia/build/ice)
+error: could not compile `ice` (bin "ice-0c9a453fad615c83") due to 1 previous error
+error[NK1343]: Internal compiler error.
+  --> /work/src/main.nika:3:9
+   |
+ 3 |         out.push(b)
+   |         ^^^^^^^^^^^
+   |
+   = note: Rustc output: mismatched types.
+   = note: Method defined here.
+   = note: Consider dereferencing the borrow.
+   = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
