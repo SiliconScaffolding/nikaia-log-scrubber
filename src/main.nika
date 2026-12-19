@@ -53,9 +53,16 @@ fn sub(t: Vec[u8], a: i64, b: i64) -> Vec[u8] {
 }
 
 // add `more` to the end of `out`, in place
-fn extend(mut out: Vec[u8], more: Vec[u8]) {
-    for b in more {
-        out.push(b)
+// `more` is an Array[u8], so it takes a whole list or a VIEW of part of one (piece[a..<b]),
+// which copies nothing (Nikaia's NK2310 hint, 0.0.1796, on the four calls below).
+fn extend(mut out: Vec[u8], more: Array[u8]) {
+    // by index, not `for b in more`: at Nikaia ca6f0cb8a the `for` form over an Array[u8]
+    // parameter passes the checker and then fails in Rust (NK1343, an internal compiler error;
+    // reported with a 12-line reproduction, 2026-12-19). This form compiles and runs.
+    let mut k = 0
+    while k < more.len() {
+        out.push(more[k])
+        k += 1
     }
 }
 
@@ -534,7 +541,7 @@ fn as_v6(piece: Vec[u8]) -> Got {
         if p.kind == 6 {
             let mut out = sub(piece, 0, c.s)
             extend(out, mask(p, cand))
-            extend(out, sub(piece, c.e, piece.len()))
+            extend(out, piece[c.e..<piece.len()])
             return Got { ok: true, v: out }
         }
     }
@@ -572,11 +579,11 @@ fn rescue_v4(piece: Vec[u8]) -> Got {
         let ip = if core.len() > 0 { parse_ip(core) } else { not_ip() }
         if ip.kind == 4 {
             changed = true
-            extend(out, sub(piece, i, cs))
+            extend(out, piece[i..<cs])
             extend(out, mask(ip, core))
-            extend(out, sub(piece, ce, j))
+            extend(out, piece[ce..<j])
         } else {
-            extend(out, sub(piece, i, j))
+            extend(out, piece[i..<j])
         }
         i = j
     }
@@ -739,43 +746,43 @@ fn scrub_line(raw_len: i64, text: String) -> String {
     return out
 }
 
-// One line out for one line in. `line` holds at most LIMIT bytes of it (see main);
-// `full_len` is the line's real length, which decides whether it is scrubbed at all.
-fn one_line(line: Vec[u8], full_len: i64, check_address: bool) -> String {
+// One line out for one line in. `line` is the line's bytes (or, for a line over the cap, its
+// first LIMIT bytes); `full_len` is its real length, which decides whether it is scrubbed at all.
+fn one_line(line: Bytes, full_len: i64, check_address: bool) -> String {
     if check_address {
-        return if parse_ip(line).kind != 0 { "yes" } else { "no" }
+        let mut t: Vec[u8] = []
+        for b in line.iter() {
+            t.push(b)
+        }
+        return if parse_ip(t).kind != 0 { "yes" } else { "no" }
     }
-    return scrub_line(full_len, Bytes(line).text_lossy())
+    return scrub_line(full_len, line.text_lossy())
+}
+
+// The same line's way out: with its newline if it came with one, without if it didn't.
+fn emit(text: String, ended: bool) throws {
+    if ended {
+        println(text)
+    } else {
+        print(text)
+    }
 }
 
 // `--check-address` is for the tests: each line in, "yes" or "no" out, saying whether the
 // address parser accepts the WHOLE line as one address (tests/scrubber_tests.json,
 // "address_parser"). Without it, the program scrubs.
 //
-// Reading: raw chunks of standard input (io::bytes), split into lines here, because that
-// lets the program keep two promises a line reader can't (Fable's review, 2026-12-18):
-//   - nothing else changes: a last line that arrived with no newline leaves with none;
-//   - never crashes: a "line" of a gigabyte is not held in memory. Only its first LIMIT
-//     bytes are kept (enough for the marker's timestamp) and the rest is only counted.
-// A line with a junk byte is still a line: the junk becomes U+FFFD and the rest is scrubbed.
+// Reading: `io::byte_lines(line_cap: LIMIT)` (Nikaia ADR-byte-lines-v1, built in 0.0.1796
+// after our NIKAIA_FINDINGS.md note 6). Each line comes with `ended`, so a last line that
+// arrived with no newline leaves with none; a line longer than LIMIT fails its step with
+// `io::LineTooLong`, which holds only its first LIMIT bytes and its real length, and the
+// `catch` writes the marker and reads on. The two promises our own io::bytes() splitter kept
+// (0.1, 2026-12-18), now kept by the language. A junk byte is still U+FFFD, never a stop.
 fn main(check_address: bool = false) throws {
-    let mut line: Vec[u8] = []
-    let mut full_len = 0
-    for chunk in io::bytes() {
-        for b in chunk.iter() {
-            if b == 10 {
-                println(one_line(line, full_len, check_address))
-                line = []
-                full_len = 0
-            } else {
-                full_len += 1
-                if full_len <= LIMIT {
-                    line.push(b)
-                }
-            }
-        }
-    }
-    if full_len > 0 {
-        print(one_line(line, full_len, check_address))
+    for line in io::byte_lines(line_cap: LIMIT) {
+        emit(one_line(line.bytes, line.bytes.len(), check_address), line.ended)
+    } catch {
+        io::LineTooLong(t) => emit(one_line(t.head, t.length, check_address), t.ended)
+        else => throw error
     }
 }
