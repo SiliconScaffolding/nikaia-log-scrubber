@@ -30,7 +30,7 @@ Nikaia has no releases yet, so the compiler is built from its repository, at the
 
 ```sh
 git clone https://github.com/Nikaia-Foundation/Nikaia.git && cd Nikaia
-git checkout ca6f0cb8a                                    # 2026-12-19, develop (0.0.1796): the first with the new io::byte_lines
+git checkout 3fb16d01                                     # 2026-12-20, develop: io::byte_lines, and the NK1343 fix (#4137)
 cargo build --release -p nikaia                              # needs Rust 1.96 or newer (Nikaia's floor since #4046)
 export PATH="$PWD/target/release:$PATH"
 

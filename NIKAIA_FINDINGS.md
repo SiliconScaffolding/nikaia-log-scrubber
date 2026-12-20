@@ -97,3 +97,10 @@ make the short version safe too. Only a suggestion; `io::bytes()` worked well.
   parameter) hit an internal compiler error, `NK1343`: `for b in more { out.push(b) }` over an
   `Array[u8]` parameter passes the checker and fails in Rust. Walking it by index works, so this
   program does that for now. Sent with a 12-line reproduction.
+
+## Since then (2026-12-20, at develop `3fb16d01`)
+
+- **7 is fixed:** Nikaia reproduced NK1343 the day it was sent and closed it as #4137 (the fix is
+  `3fb16d01`). Checked by us in a clean container: the 12-line reproduction builds and prints `2`,
+  and `extend()` is back on the plain `for` loop with 100 / 100 tests and 0 differences over
+  60,000 fuzz lines.

@@ -56,13 +56,10 @@ fn sub(t: Vec[u8], a: i64, b: i64) -> Vec[u8] {
 // `more` is an Array[u8], so it takes a whole list or a VIEW of part of one (piece[a..<b]),
 // which copies nothing (Nikaia's NK2310 hint, 0.0.1796, on the four calls below).
 fn extend(mut out: Vec[u8], more: Array[u8]) {
-    // by index, not `for b in more`: at Nikaia ca6f0cb8a the `for` form over an Array[u8]
-    // parameter passes the checker and then fails in Rust (NK1343, an internal compiler error;
-    // reported with a 12-line reproduction, 2026-12-19). This form compiles and runs.
-    let mut k = 0
-    while k < more.len() {
-        out.push(more[k])
-        k += 1
+    // (at Nikaia ca6f0cb8a this plain `for` was an internal compiler error, NK1343; we walked it
+    // by index until Nikaia fixed it in #4137, 3fb16d01, 2026-12-20. repro/ keeps the story.)
+    for b in more {
+        out.push(b)
     }
 }
 
