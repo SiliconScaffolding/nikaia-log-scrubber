@@ -30,14 +30,14 @@ Nikaia has no releases yet, so the compiler is built from its repository, at the
 
 ```sh
 git clone https://github.com/Nikaia-Foundation/Nikaia.git && cd Nikaia
-git checkout 3fb16d01                                     # 2026-12-20, develop: io::byte_lines, and the NK1343 fix (#4137)
+git checkout 3d98507ae                                    # 2026-12-22, main: adds --release and --deny-warnings
 cargo build --release -p nikaia                              # needs Rust 1.96 or newer (Nikaia's floor since #4046)
 export PATH="$PWD/target/release:$PATH"
 
 cd path/to/nikaia-log-scrubber
-nikaia build
+nikaia build --release
 cat access.log | target/nikaia/bin/nikaia-log-scrubber > access.scrubbed.log
-# Tested at that pin in a rootless container: 100 / 100 tests, 0 fuzz differences.
+# Tested at that pin in a rootless container, with and without --release: 100 / 100 tests, 0 fuzz differences.
 
 python3 tests/run_tests.py                     # 0 failure(s)
 python3 tests/fuzz_against_reference.py 20000  # 0 difference(s)
